@@ -371,7 +371,8 @@ trait SslConfigTrait
             $privateKey = encrypt($privKeyOut);
         }
 
-        $billingCycle     = isset($input['params']['templatevars']['billingcycle']) ? $input['params']['templatevars']['billingcycle'] : 'Annually';
+        // the stored billing cycle (templatevars.billingcycle is the translated label, e.g. "Trienal")
+        $billingCycle     = \MGModule\SSLCENTERWHMCS\eHelpers\Whmcs::getServiceBillingCycle($input['params']);
         $apiProductMonths = (int) $input['params']['configoption2'];
         $monthOneTime     = $input['params']['configoption7'];
 

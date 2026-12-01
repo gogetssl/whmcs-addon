@@ -73,7 +73,7 @@ class home extends main\mgLibs\process\AbstractController {
             $vars['brandsWithOnlyEmailValidation'] = ['geotrust','thawte','rapidssl','symantec',];
 
             $serviceId  = $input['params']['serviceid'];
-            $serviceBillingCycle = $input['params']['templatevars']['billingcycle'];
+            $serviceBillingCycle = main\eHelpers\Whmcs::getServiceBillingCycle($input['params']);
             $userid = $input['params']['userid'];
             $ssl        = new main\eRepository\whmcs\service\SSL();
             $sslService = $ssl->getByServiceId($serviceId);

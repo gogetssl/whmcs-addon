@@ -21,6 +21,28 @@ class Whmcs
         }
     }
 
+    /**
+     * Billing cycle of a service as stored in WHMCS ("Annually", "Biennially", "Triennially", "One Time", ...).
+     * Never use templatevars.billingcycle for logic: it is the label in the client's language.
+     */
+    public static function getServiceBillingCycle($params)
+    {
+        $params = (array) $params;
+        if (isset($params['model']) && is_object($params['model']) && !empty($params['model']->billingcycle))
+        {
+            return (string) $params['model']->billingcycle;
+        }
+        if (!empty($params['serviceid']))
+        {
+            $cycle = \Illuminate\Database\Capsule\Manager::table('tblhosting')->where('id', (int) $params['serviceid'])->value('billingcycle');
+            if (!empty($cycle))
+            {
+                return (string) $cycle;
+            }
+        }
+        return 'Annually';
+    }
+
     public static function getPricingInfo($pid, $commission = 0, $inclconfigops = false, $upgrade = false )
     {
         if(!$commission)
