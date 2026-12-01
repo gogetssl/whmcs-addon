@@ -33,6 +33,19 @@
   3.x
 ================================================================================
 
+v3.7.2 (2026-12-01)
+-------------------
+Fixed
+  - Client area in a language other than English: SSL services billed
+    Biennially or Triennially (also Monthly and One Time) were ordered at
+    GoGetSSL for 12 months when the client configured them on the SSL
+    Configuration page (since 3.1.0). The page read the billing cycle
+    from the translated label ("Trienal", "Alle 3 Jahre"); it now uses the
+    billing cycle stored on the service. The subscription rows of the
+    classic service page are fixed the same way.
+    [!] Services configured this way earlier stay ordered for 12 months:
+    check multi-year services ordered from a translated client area.
+
 v3.7.1 (2026-11-20)
 -------------------
 Fixed
