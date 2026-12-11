@@ -33,6 +33,18 @@
   3.x
 ================================================================================
 
+v3.7.3 (2026-12-11)
+-------------------
+Fixed
+  - The "SSLCenter - Reissue" reminder of the Notifier cron was never sent:
+    the WHMCS SendEmail call passed the service ID under the wrong key, so
+    WHMCS answered "A related ID is required" and the same services failed
+    again every night. Clients on multi-year subscriptions now get the
+    reminder to reissue before the current certificate expires.
+    [!] The first Notifier run after the upgrade sends the reminder to all
+    services that qualify for it now (their certificate expires within the
+    reminder period), each once.
+
 v3.7.2 (2026-12-01)
 -------------------
 Fixed
