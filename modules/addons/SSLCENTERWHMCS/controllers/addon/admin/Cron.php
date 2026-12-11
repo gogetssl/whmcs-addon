@@ -1770,7 +1770,7 @@ class Cron extends main\mgLibs\process\AbstractController
         $command = 'SendEmail';
 
         $postData = array(
-            'serviceid'          => $serviceId,
+            'id'          => (int) $serviceId,
             'messagename' => main\eServices\EmailTemplateService::REISSUE_TEMPLATE_ID,
         );
 
