@@ -33,6 +33,20 @@
   3.x
 ================================================================================
 
+v3.9.0 (2026-12-15)
+-------------------
+Added
+  - Admin area "Reissue Certificate": choose the validation method for
+    each domain: e-mail, DNS, HTTP or HTTPS, as the product supports.
+    HTTP/HTTPS are not offered for wildcard names. DigiCert, GeoTrust,
+    Thawte and RapidSSL validate all names with one method, as in the
+    client area. The certificate's current method is preselected and the
+    approver e-mail list is shown only for e-mail validation.
+Fixed
+  - Admin area reissue sent no validation method to GoGetSSL (e-mail
+    only), and a single-domain reissue sent an empty approver e-mail
+    ("approver_email is incorrect").
+
 v3.8.0 (2026-12-15)
 -------------------
 Added
