@@ -619,6 +619,13 @@ class Invoice
             'completiondate' => date('Y-m-d H:i:s'),
             'status' => 'Completed'
         ));
+
+        // new validation data: SSLCenter_DcvDataUpdated hook + DNS Manager
+        \MGModule\SSLCENTERWHMCS\eHelpers\DcvData::publish(
+            \MGModule\SSLCENTERWHMCS\eHelpers\DcvData::ACTION_RENEW, 'invoice',
+            $invoiceInfo->new_service_id, $invoiceInfo->user_id, isset($sslOrder['domain']) ? $sslOrder['domain'] : '',
+            $addedSSLOrder['order_id'], $addedSSLOrder
+        );
     }
     
     private function getSanCountConfigOptionServiceDetails($service)

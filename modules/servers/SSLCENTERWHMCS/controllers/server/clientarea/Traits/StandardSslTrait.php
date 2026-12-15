@@ -296,6 +296,12 @@ trait StandardSslTrait
             'configdata' => json_encode($sslorderconfigdata)
         ));
 
+        // new validation data: SSLCenter_DcvDataUpdated hook + DNS Manager
+        main\eHelpers\DcvData::publish(
+            main\eHelpers\DcvData::ACTION_DCV_CHANGE, 'client_area',
+            $serviceId, $sslService->userid, $orderMainDomain, $sslService->remoteid, (array) $response
+        );
+
         return array('success' => $response['success'], 'msg' => $response['message']);
     }
 

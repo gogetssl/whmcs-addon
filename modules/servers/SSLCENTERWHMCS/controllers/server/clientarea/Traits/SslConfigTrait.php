@@ -629,6 +629,13 @@ trait SslConfigTrait
             'order_details' => $orderDetails,
         ]);
 
+        // new validation data: SSLCenter_DcvDataUpdated hook + DNS Manager
+        \MGModule\SSLCENTERWHMCS\eHelpers\DcvData::publish(
+            $orderType === 'renew' ? \MGModule\SSLCENTERWHMCS\eHelpers\DcvData::ACTION_RENEW : \MGModule\SSLCENTERWHMCS\eHelpers\DcvData::ACTION_ORDER,
+            'ssl_configuration', $serviceId, $userId, $mainDomain,
+            $addedSSLOrder['order_id'], $addedSSLOrder, $orderDetails
+        );
+
         $dcvApproverEmail = '';
         if (is_string($orderDetails['approver_method'])) {
             $dcvApproverEmail = $orderDetails['approver_method'];

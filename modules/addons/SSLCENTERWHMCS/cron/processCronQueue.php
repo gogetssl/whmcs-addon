@@ -447,8 +447,14 @@ foreach ($reissueTasks as $task) {
                 '[Reissue] Keeping SAN names: ' . str_replace(',', ', ', $sanReissueData['dns_names']));
         }
 
-        \MGModule\SSLCENTERWHMCS\eProviders\ApiProvider::getInstance()
+        $reissueResponse = \MGModule\SSLCENTERWHMCS\eProviders\ApiProvider::getInstance()
             ->getApi()->reIssueOrder($apiOrderId, $reissueData);
+
+        // new validation data: SSLCenter_DcvDataUpdated hook + DNS Manager
+        \MGModule\SSLCENTERWHMCS\eHelpers\DcvData::publish(
+            \MGModule\SSLCENTERWHMCS\eHelpers\DcvData::ACTION_REISSUE, 'cron',
+            $task->service_id, $task->client_id, $task->domain, $apiOrderId, $reissueResponse
+        );
 
         $logsRepo->addLog($task->client_id, $task->service_id, 'success',
             '[Reissue] Reissue submitted successfully for domain: ' . $task->domain . ' — queuing validation and installation tasks');
