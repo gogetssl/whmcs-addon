@@ -33,6 +33,30 @@
   3.x
 ================================================================================
 
+v3.8.0 (2026-12-15)
+-------------------
+Added
+  - New hook "SSLCenter_DcvDataUpdated" runs every time GoGetSSL gives new
+    domain validation data: new order (classic step three and SSL
+    Configuration page), renewal (WHMCS Renew and paid renewal invoice),
+    reissue (client area, admin area and the automatic reissue of the cron
+    queue) and change of validation method in the client area. It passes
+    serviceid, userid, action (order, renew, reissue, dcv_change), source,
+    domain, api_order_id, the API response, the order status and the DNS
+    validation records ready to use (domain, name, type, value), so you
+    can put the records into your own DNS. A failing hook is written to
+    the module log and never stops the order. (#290)
+Changed
+  - ModulesGarden DNS Manager 3: the validation records are now also added
+    for orders placed on the SSL Configuration page, for the automatic
+    reissue of the cron queue, for paid renewal invoices and after a change
+    of validation method. Record names no longer get a double dot at the
+    end, and wildcard names use the zone of the base domain.
+  - SSLCenter_StepThree is unchanged: it still runs for new orders only.
+Fixed
+  - Admin area reissue: DNS Manager zones were created without the service
+    and client ID.
+
 v3.7.3 (2026-12-11)
 -------------------
 Fixed
