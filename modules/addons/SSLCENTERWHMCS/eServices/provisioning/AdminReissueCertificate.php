@@ -60,30 +60,48 @@ class AdminReissueCertificate extends Ajax {
         $previousConfigdata = (array) $sslService->configdata;
         $previousCrt        = isset($previousConfigdata['crt']) ? $previousConfigdata['crt'] : '';
 
+        // validation method chosen for each name: e-mail, DNS, HTTP or HTTPS (as the product allows)
+        $choices    = $this->getDcvChoices();
+        $mainChoice = reset($choices);
+        $oneMethod  = $this->isOneMethodBrand();
+
         $data = [
-            'webserver_type'  => $this->p['webServer'],
-            'csr'             => $this->p['csr'],
-            'approver_email' => $this->p['approveremail'],
+            'webserver_type' => $this->p['webServer'],
+            'csr'            => $this->p['csr'],
+            'dcv_method'     => $mainChoice['method'],
+            'approver_email' => $mainChoice['method'] === 'email' ? $mainChoice['email'] : '',
         ];
 
         $sansDomains = [];
 
         // SANs whenever the product or the certificate has them (a product with SANs switched off must not drop them)
-        if (($this->getSansLimit() || $this->getSansLimitWildcard()) AND count($_POST['approveremails'])) {
-            $this->validateSanDomains();
-            $sansDomains             = \MGModule\SSLCENTERWHMCS\eHelpers\SansDomains::parseDomains($this->p['sanDomains']);
-            $sansDomainsWildCard     = \MGModule\SSLCENTERWHMCS\eHelpers\SansDomains::parseDomains($this->p['sanDomainsWildcard']);
+        if ($this->getSansLimit() || $this->getSansLimitWildcard()) {
+            $sansDomains         = \MGModule\SSLCENTERWHMCS\eHelpers\SansDomains::parseDomains($this->p['sanDomains']);
+            $sansDomainsWildCard = \MGModule\SSLCENTERWHMCS\eHelpers\SansDomains::parseDomains($this->p['sanDomainsWildcard']);
+            $sansDomains         = array_merge($sansDomains, $sansDomainsWildCard);
 
-            $sansDomains = array_merge($sansDomains, $sansDomainsWildCard);
-
-            $approverEmails = $this->p['approveremails'];
-
-            $data['approver_email'] = $approverEmails[0];
-            unset($approverEmails[0]);
-            $approverEmailsText = implode(',', $approverEmails);
-
-            $data['dns_names']       = implode(',', $sansDomains);
-            $data['approver_emails'] = $approverEmailsText;
+            if (!empty($sansDomains)) {
+                if ($oneMethod && in_array($mainChoice['method'], ['http', 'https'], true)) {
+                    foreach ($sansDomains as $sanDomain) {
+                        if (strpos(trim($sanDomain), '*.') === 0) {
+                            throw new Exception('HTTP/HTTPS validation is not available for wildcard names: ' . $sanDomain . '. Choose DNS or e-mail.');
+                        }
+                    }
+                }
+                $sanMethods = [];
+                foreach ($sansDomains as $sanDomain) {
+                    $key = strtolower(trim($sanDomain));
+                    if ($oneMethod) {
+                        // DigiCert, GeoTrust, Thawte, RapidSSL: one method for all names
+                        $sanMethods[] = $mainChoice['method'];
+                        continue;
+                    }
+                    $choice       = isset($choices[$key]) ? $choices[$key] : $mainChoice;
+                    $sanMethods[] = $choice['method'] === 'email' ? $choice['email'] : $choice['method'];
+                }
+                $data['dns_names']       = implode(',', $sansDomains);
+                $data['approver_emails'] = implode(',', $sanMethods);
+            }
         }
 
         $service = new \MGModule\SSLCENTERWHMCS\models\whmcs\service\Service($this->p['serviceId']);
@@ -211,10 +229,108 @@ class AdminReissueCertificate extends Ajax {
         }
         $mainDomain   = $decodeCSR['csrResult']['CN'];
         $domains      = $mainDomain . PHP_EOL . $this->p['sanDomains'].PHP_EOL.$this->p['sanDomainsWildcard'];
-        $parseDomains = \MGModule\SSLCENTERWHMCS\eHelpers\SansDomains::parseDomains($domains);
+        $parseDomains = \MGModule\SSLCENTERWHMCS\eHelpers\SansDomains::parseDomains(strtolower($domains));
         $SSLStepTwoJS = new SSLStepTwoJS($this->p);
-        $this->response(true, 'Approve Emails', $SSLStepTwoJS->fetchApprovalEmailsForSansDomains($parseDomains));
 
+        $sslRepo    = new \MGModule\SSLCENTERWHMCS\eRepository\whmcs\service\SSL();
+        $sslService = $sslRepo->getByServiceId($this->p['serviceId']);
+        $current    = isset($sslService->configdata->dcv_method) ? strtolower((string) $sslService->configdata->dcv_method) : '';
+
+        $this->response(true, 'Validation Methods', [
+            'domains'   => $SSLStepTwoJS->fetchApprovalEmailsForSansDomains($parseDomains),
+            'methods'   => $this->getAvailableMethods(),
+            'oneMethod' => $this->isOneMethodBrand(),
+            'current'   => $current,
+        ]);
+
+    }
+
+    /**
+     * Validation methods of the product: email, dns, http, https (from the GoGetSSL product data).
+     */
+    private function getAvailableMethods() {
+        $product = $this->getApiProductData();
+        $methods = [];
+        foreach (['email', 'dns', 'http', 'https'] as $method) {
+            if (!is_array($product) || !array_key_exists('dcv_' . $method, $product) || !empty($product['dcv_' . $method])) {
+                $methods[] = $method;
+            }
+        }
+        return $methods;
+    }
+
+    /**
+     * DigiCert, GeoTrust, Thawte and RapidSSL validate all names of the order with one method.
+     */
+    private function isOneMethodBrand() {
+        $product = $this->getApiProductData();
+        $brand   = is_array($product) && isset($product['brand']) ? strtolower((string) $product['brand']) : '';
+        return in_array($brand, ['digicert', 'geotrust', 'thawte', 'rapidssl'], true);
+    }
+
+    private $apiProductData = null;
+
+    private function getApiProductData() {
+        if ($this->apiProductData !== null) {
+            return $this->apiProductData;
+        }
+        if (empty($this->serviceParams)) {
+            $this->moduleBuildParams();
+        }
+        $apiProductId = $this->serviceParams[ConfigOptions::API_PRODUCT_ID];
+        $data         = false;
+        if (Capsule::schema()->hasTable('mgfw_SSLCENTER_product_brand')
+            && Capsule::schema()->hasColumn('mgfw_SSLCENTER_product_brand', 'data')) {
+            $row = Capsule::table('mgfw_SSLCENTER_product_brand')->where('pid', $apiProductId)->first();
+            if (isset($row->data)) {
+                $data = json_decode($row->data, true);
+            }
+        }
+        if (!is_array($data)) {
+            try {
+                $product = \MGModule\SSLCENTERWHMCS\eProviders\ApiProvider::getInstance()->getApi(false)->getProduct($apiProductId);
+                $data    = isset($product['product']) ? $product['product'] : false;
+            } catch (Exception $e) {
+                $data = false;
+            }
+        }
+        $this->apiProductData = is_array($data) ? $data : [];
+        return $this->apiProductData;
+    }
+
+    /**
+     * The validation method chosen for each name in the Reissue window, the main domain first:
+     * [domain => ['method' => email|dns|http|https, 'email' => approver e-mail]].
+     */
+    private function getDcvChoices() {
+        $posted = isset($this->p['dcvChoices']) && is_array($this->p['dcvChoices']) ? $this->p['dcvChoices'] : [];
+        if (empty($posted)) {
+            throw new Exception('Choose a validation method for each domain.');
+        }
+        $available = $this->getAvailableMethods();
+        $choices   = [];
+        foreach ($posted as $choice) {
+            $domain = isset($choice['domain']) ? strtolower(trim((string) $choice['domain'])) : '';
+            $method = isset($choice['method']) ? strtolower(trim((string) $choice['method'])) : '';
+            $email  = isset($choice['email']) ? trim((string) $choice['email']) : '';
+            if ($domain === '') {
+                continue;
+            }
+            if (!in_array($method, $available, true)) {
+                throw new Exception('Validation method "' . $method . '" is not available for this product (' . $domain . ').');
+            }
+            if (strpos($domain, '*.') === 0 && in_array($method, ['http', 'https'], true)) {
+                throw new Exception('HTTP/HTTPS validation is not available for wildcard names: ' . $domain . '. Choose DNS or e-mail.');
+            }
+            if ($method === 'email' && strpos($email, '@') === false) {
+                throw new Exception('Choose an approver e-mail for ' . $domain . '.');
+            }
+            $choices[$domain] = ['method' => $method, 'email' => $method === 'email' ? $email : ''];
+        }
+        if (empty($choices)) {
+            throw new Exception('Choose a validation method for each domain.');
+        }
+        return $choices;
     }
 
     private function validateSanDomains() {

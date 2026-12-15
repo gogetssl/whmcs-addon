@@ -326,7 +326,7 @@
                     {/if}
 
                     <div class="form-group mg-js-step-two">
-                        <label  class="col-sm-3 control-label">Email Approvals</label>
+                        <label  class="col-sm-3 control-label">Validation Method</label>
                         <div class="col-sm-9">
                             <div id="modalReissueEmailApprovalsArea"></div>
                         </div>
@@ -506,9 +506,15 @@
             disable(reissueSubmitBtn);
             addSpiner(reissueSubmitBtn);
 
-            data['approveremails'] = [];
-            $('input[name^="approveremail"]:checked').each(function( index ) {
-                data['approveremails'].push($(this).val());
+            // validation method (and approver e-mail) chosen for each name, the main domain first
+            data['dcvChoices'] = [];
+            $('#modalReissueBody .mg-dcv-row').each(function () {
+                var row = $(this),
+                    method = row.find('select.mg-dcv-method');
+                if (!method.length) {
+                    return;
+                }
+                data['dcvChoices'].push({ domain: row.attr('data-domain'), method: method.val(), email: row.find('select.mg-dcv-email').val() || '' });
             });
 
             $.ajax({
@@ -524,7 +530,7 @@
                     data = JSON.parse(ret);
                     if (data.success === 1) {
                         if (reissueFormStepInput.val() === 'one') {
-                            replaceRadioInputs(data.data);
+                            renderDcvChoices(data.data);
                             switchToStepTwo();
                         } else {
                             showSuccessAlert(data.msg);
@@ -598,38 +604,79 @@
         bindModalFroChangeEmailBtn();
         bindSubmitBtn();
 
-        function getRadioInputHtml(name, value, checked) {
-            if (checked) {
-                var ck = ' checked';
+        function escapeHtml(text) {
+            return $('<div>').text(text).html().replace(/"/g, '&quot;');
+        }
+        function dcvMethodLabel(method) {
+            var labels = { email: 'E-mail', dns: 'DNS (CNAME / TXT record)', http: 'HTTP (file on the website)', https: 'HTTPS (file on the website)' };
+            return labels[method] || method;
+        }
+        function toggleDcvEmail(row) {
+            var group = row.find('.mg-dcv-email-group');
+            if (row.find('select.mg-dcv-method').val() === 'email') {
+                group.show();
             } else {
-                var ck = '';
+                group.hide();
             }
-            return '<div class="radio"><label><input type="radio" name="' + name + '" value="' + value + '"' + ck + '>' + value + '</label></div>';
         }
-        function getRowHtml(title, body) {
-            return '<div class="col-sm-12 margin-top-10" style="padding-top: 10px;"><p>' + title + '</p><div class="form-group">' + body + '</div>';
-        }
-        function getNameForRadioInput(x, domain) {
-            if (x === 0) {
-                return 'approveremail';
-            }
-            return 'approveremails[' + domain + ']';
-        }
-        function replaceRadioInputs(sanEmails) {
-            var fullHtml = '',
-                    partHtml = '',
-                    x = 0;
+        function renderDcvChoices(info) {
+            var domains = info.domains || [],
+                methods = info.methods || [],
+                html = '',
+                x = 0,
+                mainDomain = '',
+                anyWildcard = false;
 
             reissueEmailApprovalsArea.parent().find('*').not(reissueEmailApprovalsArea).remove();
 
-            $.each(sanEmails, function (domain, emails) {
-                for (var i = 0; i < emails.length; i++) {
-                    partHtml = partHtml + getRadioInputHtml(getNameForRadioInput(x, domain), emails[i], i === 0);
+            $.each(domains, function (domain) {
+                if (domain.indexOf('*.') === 0) {
+                    anyWildcard = true;
                 }
-                fullHtml = fullHtml + getRowHtml(domain, partHtml);
-                reissueEmailApprovalsArea.before(fullHtml);
-                partHtml = fullHtml = '';
+            });
+
+            $.each(domains, function (domain, emails) {
+                var isWildcard = domain.indexOf('*.') === 0,
+                    noFileMethods = isWildcard || (info.oneMethod && anyWildcard),
+                    rowHtml = '<div class="mg-dcv-row" data-domain="' + escapeHtml(domain) + '" style="padding-top: 10px;"><p><strong>' + escapeHtml(domain) + '</strong></p>',
+                    options = '',
+                    emailOptions = '',
+                    i;
+
+                emails = emails || [];
+                if (x === 0) {
+                    mainDomain = domain;
+                }
+
+                if (info.oneMethod && x > 0) {
+                    rowHtml += '<p class="text-muted">Validated with the method of ' + escapeHtml(mainDomain) + '</p>';
+                } else {
+                    for (i = 0; i < methods.length; i++) {
+                        if (noFileMethods && (methods[i] === 'http' || methods[i] === 'https')) {
+                            continue;
+                        }
+                        if (methods[i] === 'email' && !emails.length) {
+                            continue;
+                        }
+                        options += '<option value="' + methods[i] + '"' + (methods[i] === info.current ? ' selected' : '') + '>' + dcvMethodLabel(methods[i]) + '</option>';
+                    }
+                    for (i = 0; i < emails.length; i++) {
+                        emailOptions += '<option value="' + escapeHtml(emails[i]) + '">' + escapeHtml(emails[i]) + '</option>';
+                    }
+                    rowHtml += '<div class="form-group" style="margin: 0 0 5px 0;"><select class="form-control mg-dcv-method">' + options + '</select></div>';
+                    rowHtml += '<div class="form-group mg-dcv-email-group" style="margin: 0 0 5px 0;"><select class="form-control mg-dcv-email">' + emailOptions + '</select></div>';
+                }
+                html += rowHtml + '</div>';
                 x++;
+            });
+
+            reissueEmailApprovalsArea.before(html);
+            $('#modalReissueBody .mg-dcv-row').each(function () {
+                var row = $(this);
+                toggleDcvEmail(row);
+                row.find('select.mg-dcv-method').on('change', function () {
+                    toggleDcvEmail(row);
+                });
             });
         }
 
@@ -654,8 +701,6 @@
             reissueWebServerInput.val('0');
         }
 
-    {literal}var sanEmails = JSON.parse('{\"friz.pl\":[\"admin@friz.pl\",\"administrator@friz.pl\"],\"kot.pl\":[\"admin@kot.pl\",\"administrator@kot.pl\"]}');{/literal}
-            replaceRadioInputs(sanEmails);
 
         });
 </script>
