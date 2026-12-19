@@ -33,6 +33,14 @@
   3.x
 ================================================================================
 
+v3.9.1 (2026-12-19)
+-------------------
+Fixed
+  - A certificate whose WHMCS service was moved to another client (Move
+    Service or change of owner) showed only "An error occurred" in the
+    admin and client area. The module now moves the SSL order to the
+    service's current owner by itself and notes it in the module logs.
+
 v3.9.0 (2026-12-15)
 -------------------
 Added
