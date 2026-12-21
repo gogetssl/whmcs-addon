@@ -132,4 +132,77 @@ class AcmeSubscription
         ];
     }
 
+    /**
+     * Price of one more year of an ACME subscription, in the client's currency, without setup fees.
+     * One Time services: today's product price plus the SAN slots the service has (configurable option
+     * quantity x today's price of one slot), so price changes and SANs bought after the order are billed.
+     * Recurring services: their recurring amount, which WHMCS keeps up to date on upgrades.
+     *
+     * @param int $serviceId tblhosting.id
+     *
+     * @return float
+     */
+    public static function getRenewalAmount($serviceId)
+    {
+        $service = Capsule::table('tblhosting')
+            ->join('tblclients', 'tblclients.id', '=', 'tblhosting.userid')
+            ->where('tblhosting.id', (int) $serviceId)
+            ->first(['tblhosting.packageid', 'tblhosting.amount', 'tblhosting.firstpaymentamount', 'tblhosting.billingcycle', 'tblclients.currency']);
+
+        if (!$service)
+        {
+            return 0.00;
+        }
+
+        if ($service->billingcycle !== 'One Time' && $service->billingcycle !== 'Free Account')
+        {
+            return round((float) $service->amount, 2);
+        }
+
+        $currency = (int) $service->currency;
+        $price = function ($type, $relid) use ($currency) {
+            $row = Capsule::table('tblpricing')
+                ->where('type', $type)
+                ->where('relid', (int) $relid)
+                ->where('currency', $currency)
+                ->first(['monthly']);
+
+            // One Time prices are kept in "monthly"; -1 = not offered
+            return $row ? max(0.00, (float) $row->monthly) : null;
+        };
+
+        $amount = $price('product', $service->packageid);
+        if ($amount === null)
+        {
+            // no price in the client's currency: keep what the client paid for the first order
+            return round((float) $service->firstpaymentamount, 2);
+        }
+
+        $options = Capsule::table('tblhostingconfigoptions')
+            ->join('tblproductconfigoptions', 'tblproductconfigoptions.id', '=', 'tblhostingconfigoptions.configid')
+            ->where('tblhostingconfigoptions.relid', (int) $serviceId)
+            ->where('tblproductconfigoptions.optiontype', 4)
+            ->get(['tblhostingconfigoptions.configid', 'tblhostingconfigoptions.qty', 'tblproductconfigoptions.optionname']);
+
+        foreach ($options as $option)
+        {
+            $name = explode('|', (string) $option->optionname)[0];
+            if ($name !== ConfigOptions::OPTION_SANS_COUNT && $name !== ConfigOptions::OPTION_SANS_WILDCARD_COUNT)
+            {
+                continue;
+            }
+
+            $qty = max(0, (int) $option->qty);
+            $sub = $qty > 0
+                ? (int) Capsule::table('tblproductconfigoptionssub')->where('configid', (int) $option->configid)->orderBy('sortorder')->value('id')
+                : 0;
+            if ($sub)
+            {
+                $amount += $qty * (float) $price('configoptions', $sub);
+            }
+        }
+
+        return round($amount, 2);
+    }
+
 }

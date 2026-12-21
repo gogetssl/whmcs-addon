@@ -1581,7 +1581,7 @@ class Cron extends main\mgLibs\process\AbstractController
             return 0;
         }
 
-        $amount = isset($service->firstpaymentamount) ? (float) $service->firstpaymentamount : 0.00;
+        $amount = \MGModule\SSLCENTERWHMCS\eHelpers\AcmeSubscription::getRenewalAmount((int) $service->id);
         $dateInvoice = date('Y-m-d');
         $dueDate = new \DateTime($dateInvoice);
         if (is_numeric($savedRenewDays))
