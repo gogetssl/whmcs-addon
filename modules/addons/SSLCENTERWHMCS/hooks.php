@@ -217,6 +217,15 @@ add_hook('InvoicePaid', 1, function($vars)
 
     new \MGModule\SSLCENTERWHMCS\Loader();
     \MGModule\SSLCENTERWHMCS\Addon::I(true);
+
+    // a paid ACME renewal renews only the SANs in use: unused slots are removed from the service
+    try {
+        foreach (\MGModule\SSLCENTERWHMCS\eHelpers\AcmeSubscription::getRenewalServiceIdsOnInvoice($vars['invoiceid']) as $acmeServiceId) {
+            \MGModule\SSLCENTERWHMCS\eHelpers\AcmeSubscription::trimUnusedSans($acmeServiceId);
+        }
+    } catch (\Throwable $e) {
+        logActivity('SSLCenter ACME renewal SAN trim error: ' . $e->getMessage());
+    }
     
     $invoiceGenerator = new \MGModule\SSLCENTERWHMCS\eHelpers\Invoice();
     

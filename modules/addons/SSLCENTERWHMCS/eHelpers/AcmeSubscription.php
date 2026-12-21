@@ -134,8 +134,9 @@ class AcmeSubscription
 
     /**
      * Price of one more year of an ACME subscription, in the client's currency, without setup fees.
-     * One Time services: today's product price plus the SAN slots the service has (configurable option
-     * quantity x today's price of one slot), so price changes and SANs bought after the order are billed.
+     * One Time services: today's product price plus the SANs in use (domains in the subscription beyond
+     * the SANs included with the product) x today's price of one SAN. A SAN slot that was bought but never
+     * used costs nothing at GoGetSSL and is not renewed (see trimUnusedSans()).
      * Recurring services: their recurring amount, which WHMCS keeps up to date on upgrades.
      *
      * @param int $serviceId tblhosting.id
@@ -184,6 +185,7 @@ class AcmeSubscription
             ->where('tblproductconfigoptions.optiontype', 4)
             ->get(['tblhostingconfigoptions.configid', 'tblhostingconfigoptions.qty', 'tblproductconfigoptions.optionname']);
 
+        $chargeable = self::getChargeableSans($serviceId);
         foreach ($options as $option)
         {
             $name = explode('|', (string) $option->optionname)[0];
@@ -192,7 +194,14 @@ class AcmeSubscription
                 continue;
             }
 
-            $qty = max(0, (int) $option->qty);
+            if ($chargeable === null)
+            {
+                $qty = max(0, (int) $option->qty);
+            }
+            else
+            {
+                $qty = $name === ConfigOptions::OPTION_SANS_WILDCARD_COUNT ? $chargeable['wildcard'] : $chargeable['single'];
+            }
             $sub = $qty > 0
                 ? (int) Capsule::table('tblproductconfigoptionssub')->where('configid', (int) $option->configid)->orderBy('sortorder')->value('id')
                 : 0;
@@ -203,6 +212,123 @@ class AcmeSubscription
         }
 
         return round($amount, 2);
+    }
+
+    /**
+     * SANs the subscription really uses: its active domains beyond the SANs included with the product.
+     *
+     * @param int $serviceId tblhosting.id
+     *
+     * @return array|null 'single' and 'wildcard' counts; null when the module has no domain record for the
+     *                    service at all (data from before this table): then all bought SANs count
+     */
+    public static function getChargeableSans($serviceId)
+    {
+        $pid    = (int) Capsule::table('tblhosting')->where('id', (int) $serviceId)->value('packageid');
+        $active = ['single' => 0, 'wildcard' => 0];
+
+        if (!Capsule::schema()->hasTable('SSLCENTER_acme_subscription_domains'))
+        {
+            return null;
+        }
+
+        $rows = Capsule::table('SSLCENTER_acme_subscription_domains')
+            ->where('service_id', (int) $serviceId)
+            ->get(['domain_type', 'status']);
+        if (count($rows) === 0)
+        {
+            return null;
+        }
+
+        foreach ($rows as $row)
+        {
+            if ((string) $row->status === 'added')
+            {
+                $active[(string) $row->domain_type === 'wildcard' ? 'wildcard' : 'single']++;
+            }
+        }
+
+        return [
+            'single'   => max(0, $active['single'] - self::getIncludedSansByPid($pid, 'single')),
+            'wildcard' => max(0, $active['wildcard'] - self::getIncludedSansByPid($pid, 'wildcard')),
+        ];
+    }
+
+    /**
+     * After a paid renewal: SAN slots the client bought but never used are not carried into the new
+     * period (they were not billed either), so the service keeps exactly the SANs it uses.
+     *
+     * @param int $serviceId tblhosting.id
+     *
+     * @return string[] what was removed, e.g. ['2 single'], empty when nothing changed
+     */
+    public static function trimUnusedSans($serviceId)
+    {
+        $chargeable = self::getChargeableSans($serviceId);
+        $trimmed    = [];
+        if ($chargeable === null)
+        {
+            return $trimmed;
+        }
+
+        $options = Capsule::table('tblhostingconfigoptions')
+            ->join('tblproductconfigoptions', 'tblproductconfigoptions.id', '=', 'tblhostingconfigoptions.configid')
+            ->where('tblhostingconfigoptions.relid', (int) $serviceId)
+            ->where('tblproductconfigoptions.optiontype', 4)
+            ->get(['tblhostingconfigoptions.configid', 'tblhostingconfigoptions.qty', 'tblproductconfigoptions.optionname']);
+
+        foreach ($options as $option)
+        {
+            $name = explode('|', (string) $option->optionname)[0];
+            if ($name !== ConfigOptions::OPTION_SANS_COUNT && $name !== ConfigOptions::OPTION_SANS_WILDCARD_COUNT)
+            {
+                continue;
+            }
+
+            $wildcard = $name === ConfigOptions::OPTION_SANS_WILDCARD_COUNT;
+            $keep     = $wildcard ? $chargeable['wildcard'] : $chargeable['single'];
+            if ((int) $option->qty > $keep)
+            {
+                Capsule::table('tblhostingconfigoptions')
+                    ->where('relid', (int) $serviceId)
+                    ->where('configid', (int) $option->configid)
+                    ->update(['qty' => $keep]);
+                $trimmed[] = ((int) $option->qty - $keep) . ($wildcard ? ' wildcard' : ' single');
+            }
+        }
+
+        if ($trimmed)
+        {
+            $message = 'ACME renewal: unused SAN slots are not renewed, removed ' . implode(', ', $trimmed);
+            Whmcs::savelogActivitySSLCenter('SSLCENTER WHMCS: ' . $message . ' (service #' . (int) $serviceId . ').');
+            try
+            {
+                $clientId = (int) Capsule::table('tblhosting')->where('id', (int) $serviceId)->value('userid');
+                (new \MGModule\SSLCENTERWHMCS\models\logs\Repository())->addLog($clientId, (int) $serviceId, 'info', '[ACME] ' . $message);
+            }
+            catch (\Throwable $e)
+            {
+            }
+        }
+
+        return $trimmed;
+    }
+
+    /**
+     * Service IDs of the ACME renewal items on an invoice.
+     *
+     * @param int $invoiceId tblinvoices.id
+     *
+     * @return int[]
+     */
+    public static function getRenewalServiceIdsOnInvoice($invoiceId)
+    {
+        return array_map('intval', Capsule::table('tblinvoiceitems')
+            ->where('invoiceid', (int) $invoiceId)
+            ->where('type', 'Hosting')
+            ->where('description', 'LIKE', '%ACME Subscription Renewal')
+            ->pluck('relid')
+            ->all());
     }
 
 }
