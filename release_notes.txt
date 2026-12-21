@@ -33,6 +33,15 @@
   3.x
 ================================================================================
 
+v3.10.1 (2026-12-21)
+--------------------
+Changed
+  - ACME subscription renewals renew only the SANs in use: the renewal
+    invoice bills the domains in the subscription beyond the SANs included
+    with the product, not SAN slots that were bought but never used. When
+    the renewal invoice is paid, unused slots are removed from the service
+    (noted in the module logs); the client can buy them again any time.
+
 v3.10.0 (2026-12-21)
 --------------------
 Changed
