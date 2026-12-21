@@ -33,6 +33,17 @@
   3.x
 ================================================================================
 
+v3.10.0 (2026-12-21)
+--------------------
+Changed
+  - ACME subscription renewal invoices now use your current prices: the
+    product's price plus the SANs the service has at the current price of
+    one SAN. Before, the renewal repeated the first payment, so price
+    changes and SANs bought after the order were not billed, while setup
+    fees and first-order discounts were repeated every year. Setup fees
+    are not charged on renewals. Check your ACME product and SAN prices
+    before the next renewal invoices are created.
+
 v3.9.1 (2026-12-19)
 -------------------
 Fixed
