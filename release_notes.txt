@@ -33,6 +33,21 @@
   3.x
 ================================================================================
 
+v3.11.0 (2026-12-22)
+--------------------
+Added
+  - Admin service page: new "Link to API Order ID" field. Enter the ID of a
+    GoGetSSL order and save to show that certificate on the service, for
+    example a certificate bought or renewed directly in your GoGetSSL
+    account. The module checks that the order exists, is not cancelled, is
+    for the same GoGetSSL product and is not linked to another service,
+    then refreshes the certificate, dates, status and SANs from the API and
+    sets the service domain to the certificate's domain. The previous
+    order's certificate data is cleared; its private key is kept only when
+    the new order uses the same CSR. The result shows above the field and
+    is written to the activity log and the module logs. Not available for
+    S/MIME, code signing, ACME and Plan + Automate services.
+
 v3.10.1 (2026-12-21)
 --------------------
 Changed
