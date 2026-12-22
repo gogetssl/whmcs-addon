@@ -127,6 +127,9 @@ function SSLCENTERWHMCS_AdminServicesTabFields(array $params) {
 }
 
 function SSLCENTERWHMCS_AdminServicesTabFieldsSave(array $params) {
+    // "Link to API Order ID" first: the install target below belongs to the order the service is linked to now
+    \MGModule\SSLCENTERWHMCS\eHelpers\ApiOrderLink::saveFromRequest($params);
+
     if (empty($_POST['sslcenter_install_target_form'])) {
         return;
     }

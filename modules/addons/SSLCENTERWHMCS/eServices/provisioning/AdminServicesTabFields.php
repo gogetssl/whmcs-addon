@@ -24,7 +24,23 @@ class AdminServicesTabFields {
     private function adminServicesTabFields() {
         $return = [];
         $return['JS/HTML'] = \MGModule\SSLCENTERWHMCS\eServices\ScriptService::getAdminServiceScript($this->getServiceVars());
-        return array_merge($return, $this->getCertificateDetails());
+        return array_merge($return, $this->getCertificateDetails(), $this->getLinkField());
+    }
+
+    /**
+     * "Link to API Order ID": show a certificate bought or renewed in the GoGetSSL account on this service.
+     */
+    private function getLinkField() {
+        try {
+            if (\MGModule\SSLCENTERWHMCS\eHelpers\ApiOrderLink::isOwnItemProduct($this->p)) {
+                return [];
+            }
+            $sslService = (new \MGModule\SSLCENTERWHMCS\eRepository\whmcs\service\SSL())->getByServiceId($this->p['serviceid']);
+            $remoteId   = $sslService ? (int) $sslService->remoteid : 0;
+            return ['Link to API Order ID' => \MGModule\SSLCENTERWHMCS\eHelpers\ApiOrderLink::getField($this->p['serviceid'], $remoteId)];
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
     
     private function getCertificateDetails() {
