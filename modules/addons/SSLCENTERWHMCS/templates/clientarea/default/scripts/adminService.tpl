@@ -7,19 +7,23 @@
         }
         hideJsHtmlInjection();
         
-        {if $version == '8'}
-            var tokenf = $('#frm1 input[name="token"]').val();
-        
-            $('#profileContent').find('#frm1').after('<form id="loginAndRedirectForm" target="_blank" action="index.php?rp=/{$adminpath}/client/{$userid}/login" method="GET"><input type="hidden" name="token" value="'+tokenf+'" /><input type="hidden" name="goto" value="clientarea.php?action=productdetails&id=3"><input type="hidden" name="redirectToProductDetails" value="true"/><input type="hidden" name="username" value="{$email}"/><input type="hidden" name="serviceID" value="{$serviceid}"/></form>');
-            $('#loginAndRedirectForm').attr('method', 'POST');
-        {else}
-            $('#profileContent').find('#frm1').after('<form id="loginAndRedirectForm" target="_blank" action="../dologin.php?language=" action="POST"><input type="hidden" name="redirectToProductDetails" value="true"/><input type="hidden" name="username" value="{$email}"/><input type="hidden" name="serviceID" value="{$serviceid}"/></form>');
-        {/if}
+        // "Manage SSL": log in as the client and open this service in the client area (new tab)
         $('#btnManage_SSL').removeAttr('onclick');
-        $('#btnManage_SSL').on('click', function(e) { 
-            //$('#modcmdbtns').css('opacity', '0.2');
-            //$('#modcmdworking').css('display', 'block').css('text-align', 'left').css('position', 'relative').css('left', '50px').css('bottom', '60px').css('z-index', '1');    
-            $('#loginAndRedirectForm').submit();
+        $('#btnManage_SSL').on('click', function(e) {
+            e.preventDefault();
+            var serviceUrl = new URL('../clientarea.php?action=productdetails&id={$serviceid}', window.location.href).href;
+            {if $version >= 8}
+                // same request as "Login as Owner"; admin and client share the session, so the tab opens logged in
+                var win = window.open('about:blank', '_blank');
+                $.post('index.php?rp=/{$adminpath}/client/{$userid}/login', { token: $('#frm1 input[name="token"]').val() })
+                    .always(function () {
+                        if (win) { win.location.href = serviceUrl; } else { window.location.href = serviceUrl; }
+                    });
+            {else}
+                // written as GET: WHMCS adds a token line after every POST form tag in the page and would break this string
+                $('#profileContent').find('#frm1').after('<form id="loginAndRedirectForm" target="_blank" method="GET" action="../dologin.php?language="><input type="hidden" name="redirectToProductDetails" value="true"/><input type="hidden" name="username" value="{$email}"/><input type="hidden" name="serviceID" value="{$serviceid}"/></form>');
+                $('#loginAndRedirectForm').attr('method', 'POST').submit();
+            {/if}
         });
     });
 </script>
