@@ -69,7 +69,7 @@ class Configuration extends AbstractConfiguration
      * Module version
      * @var string
      */
-    public $version = '3.11.0';
+    public $version = '3.11.1';
 
     /**
      * Module author

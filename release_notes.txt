@@ -33,6 +33,14 @@
   3.x
 ================================================================================
 
+v3.11.1 (2026-12-22)
+--------------------
+Fixed
+  - Admin service page: the "Manage SSL" button works again on WHMCS 8 and
+    9. It logs in as the client (the same way as "Login as Owner") and
+    opens the service in the client area in a new tab. Before, the button
+    did nothing on WHMCS 9.
+
 v3.11.0 (2026-12-22)
 --------------------
 Added
