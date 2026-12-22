@@ -28,7 +28,7 @@ class ApiOrderLink
             . '<div class="text-muted" style="font-size:11px;">Enter a GoGetSSL API order ID and save to show that certificate on this service,'
             . ' e.g. one bought or renewed in the GoGetSSL account. Leave empty to keep the current order.</div>';
 
-        $result = FlashService::getAndUnset(self::FLASH . (int) $serviceId);
+        $result = self::takeResult($serviceId);
         if (is_array($result) && isset($result['message'])) {
             $html = '<div class="alert alert-' . ($result['success'] ? 'success' : 'danger') . '" style="margin:0 0 6px;padding:6px 10px;">'
                 . htmlspecialchars($result['message'], ENT_QUOTES, 'UTF-8') . '</div>' . $html;
@@ -58,7 +58,39 @@ class ApiOrderLink
             $result = ['success' => false, 'message' => 'Not linked: ' . $e->getMessage()];
         }
 
-        FlashService::set(self::FLASH . $serviceId, $result);
+        self::storeResult($serviceId, $result);
+    }
+
+    /**
+     * The result is shown on the page WHMCS opens after the save. WHMCS has already written and closed the PHP
+     * session when it calls the save hook, so it goes to WHMCS transient data (per admin and service, 10 minutes).
+     */
+    private static function storeResult($serviceId, array $result)
+    {
+        if (class_exists('\WHMCS\TransientData')) {
+            \WHMCS\TransientData::getInstance()->store(self::resultKey($serviceId), json_encode($result), 600);
+            return;
+        }
+        FlashService::set(self::resultKey($serviceId), $result);
+    }
+
+    private static function takeResult($serviceId)
+    {
+        $key = self::resultKey($serviceId);
+        if (class_exists('\WHMCS\TransientData')) {
+            $data = \WHMCS\TransientData::getInstance()->retrieve($key);
+            if ($data) {
+                \WHMCS\TransientData::getInstance()->delete($key);
+                return json_decode($data, true);
+            }
+            return null;
+        }
+        return FlashService::getAndUnset($key);
+    }
+
+    private static function resultKey($serviceId)
+    {
+        return self::FLASH . (isset($_SESSION['adminid']) ? (int) $_SESSION['adminid'] : 0) . '_' . (int) $serviceId;
     }
 
     /**
